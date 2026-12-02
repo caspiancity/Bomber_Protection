@@ -1,19 +1,22 @@
-
 name: Divine Define - Android Build
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     name: Build Divine Define APK
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout
@@ -28,29 +31,29 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: ''
+          packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
           accept-android-sdk-licenses: true
-
-      - name: Accept SDK Licenses
-        run: |
-          yes | sdkmanager --licenses || true
-
-      - name: Install Android SDK 34
-        run: |
-          sdkmanager "platforms;android-34" "build-tools;34.0.0"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Prepare Gradle
+        run: |
+          if [ -f ./gradlew ]; then
+            chmod +x ./gradlew
+            echo "GRADLE_CMD=./gradlew" >> "$GITHUB_ENV"
+          else
+            echo "::warning::gradlew tapılmadı, sistem gradle istifadə olunur"
+            echo "GRADLE_CMD=gradle" >> "$GITHUB_ENV"
+          fi
+
       - name: Verify Package
         run: |
-          echo "Checking Divine Define package..."
           grep -RIn "applicationId" app/build.gradle* || true
           grep -RIn "namespace" app/build.gradle* || true
 
       - name: Build APK
-        run: |
-          gradle :app:assembleDebug --no-daemon --stacktrace
+        run: $GRADLE_CMD :app:assembleDebug --no-daemon --stacktrace
 
       - name: Verify APK
         run: |
